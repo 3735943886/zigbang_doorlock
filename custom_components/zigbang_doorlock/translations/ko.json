@@ -2,45 +2,11 @@
   "config": {
     "step": {
       "user": {
-        "title": "직방 계정",
-        "description": "등록된 도어락 목록을 가져오는 데 1회만 사용합니다. 이후 상태확인/제어는 로컬 relay를 통해 이뤄집니다.",
-        "data": {
-          "username": "직방 아이디",
-          "password": "비밀번호",
-          "imei": "IMEI (선택, 비우면 자동 생성)"
-        }
-      },
-      "relay": {
         "title": "relay",
         "description": "로컬 relay 실행 방식을 선택하세요. 외부(권장): HA와 별도로 실행되는 relay에 연결합니다(HAOS는 App, 그 외는 Docker 컨테이너 또는 바이너리). 내장: HA가 relay를 직접 실행합니다. HA가 내려가 있는 동안 relay도 멈추며, 오래 꺼져 있으면 도어락이 절전 상태에 들어가 조작(문 여닫기, 키패드)하기 전까지 재접속하지 않습니다.",
         "menu_options": {
           "external": "외부 (권장): App/Docker/바이너리로 띄운 relay",
           "embedded": "내장: HA 안에서 relay 실행"
-        }
-      },
-      "embedded": {
-        "title": "내장 relay",
-        "description": "HA가 도어락용 포트(기본 18883/TCP, 5683/UDP)를 직접 엽니다. 프로비저닝 때 도어락에 주입한 도메인과 그 TLS 인증서 경로를 입력하세요. 기본 위치는 HA 설정 폴더의 zigbang_doorlock/certs 폴더이고, HAOS에서 Let's Encrypt App을 쓰면 /ssl 경로가 자동으로 채워집니다.",
-        "data": {
-          "cert_name": "relay 도메인 (예: relay.example.duckdns.org)",
-          "cert_file": "인증서(fullchain) 경로",
-          "cert_key": "개인키 경로"
-        },
-        "sections": {
-          "advanced": {
-            "name": "고급",
-            "description": "도어락을 다른 포트로 프로비저닝했거나 shadow 모드를 쓰려는 경우에만 바꾸세요.",
-            "data": {
-              "mqtts_port": "MQTTS 포트 (TCP)",
-              "udp_port": "UDP 홀펀치 포트",
-              "route_mode": "relay 모드"
-            },
-            "data_description": {
-              "mqtts_port": "프로비저닝 때 쓴 --service-port와 같아야 합니다.",
-              "udp_port": "프로비저닝 때 쓴 --service-port2와 같아야 합니다.",
-              "route_mode": "shadow(기본): 직방 클라우드가 끊겼을 때 relay가 도어락에 대신 응답. proxy: 그대로 중계만."
-            }
-          }
         }
       },
       "external": {
@@ -52,26 +18,63 @@
           "relay_username": "relay 사용자명 (선택)",
           "relay_password": "relay 비밀번호 (선택)"
         }
+      },
+      "embedded": {
+        "title": "내장 relay",
+        "description": "HA가 도어락용 포트(기본 18883/TCP, 5683/UDP)를 직접 엽니다. 프로비저닝 때 도어락에 주입한 도메인과 그 TLS 인증서 경로를 입력하세요. 기본 위치는 HA 설정 폴더의 zigbang_doorlock/certs 폴더이고, HAOS에서 Let's Encrypt App을 쓰면 /ssl 경로가 자동으로 채워집니다.",
+        "data": {
+          "cert_name": "relay 도메인 (예: relay.example.duckdns.org)",
+          "cert_file": "인증서(fullchain) 경로",
+          "cert_key": "개인키 경로"
+        },
+        "sections": {
+          "advanced": {
+            "name": "고급",
+            "description": "도어락을 다른 포트로 프로비저닝했거나 relay 모드를 바꾸려는 경우에만 바꾸세요.",
+            "data": {
+              "mqtts_port": "MQTTS 포트 (TCP)",
+              "udp_port": "UDP 홀펀치 포트",
+              "route_mode": "relay 모드"
+            },
+            "data_description": {
+              "mqtts_port": "프로비저닝 때 쓴 --service-port와 같아야 합니다.",
+              "udp_port": "프로비저닝 때 쓴 --service-port2와 같아야 합니다.",
+              "route_mode": "shadow(기본): 직방 클라우드가 끊겼을 때 relay가 도어락에 대신 응답. proxy: 그대로 중계만. decloud: 직방 클라우드 없이 relay가 직접 응답. 계정이 필요 없고, 이 도어락은 직방 앱으로 쓸 수 없게 됩니다."
+            }
+          }
+        }
+      },
+      "account": {
+        "title": "직방 계정 (선택)",
+        "description": "선택 사항입니다. 계정을 넣으면 도어락 이름을 직방 앱에서 가져오고, 열림 이벤트에 키 이름(지문/카드)이 표시되며, 클라우드 새로고침·HA 키 초기화 버튼을 쓸 수 있습니다. 아이디와 비밀번호를 비우면 로컬 relay만으로 동작합니다. 도어락은 relay에 처음 접속할 때 자동으로 추가되므로, 프로비저닝 전이라 계정에 도어락이 없어도 됩니다. 계정은 나중에 옵션에서 추가하거나 지울 수 있습니다.",
+        "data": {
+          "username": "직방 아이디",
+          "password": "비밀번호",
+          "imei": "IMEI (선택, 비우면 자동 생성)"
+        }
       }
     },
     "error": {
       "invalid_auth": "로그인 실패: 아이디, 비밀번호, IMEI를 확인해주세요.",
       "cannot_connect": "직방 서버에 연결할 수 없습니다.",
-      "no_locks_found": "이 계정에 등록된 도어락이 없습니다.",
       "relay_unreachable": "relay 서버에 연결할 수 없습니다.",
-      "cert_not_found": "입력한 경로에 인증서 또는 개인키 파일이 없습니다."
+      "cert_not_found": "입력한 경로에 인증서 또는 개인키 파일이 없습니다.",
+      "account_incomplete": "아이디와 비밀번호를 모두 입력하거나 모두 비워주세요.",
+      "account_in_use": "이 직방 계정은 다른 설정 항목에서 이미 쓰고 있습니다.",
+      "unknown": "알 수 없는 오류입니다."
     },
     "abort": {
-      "already_configured": "이미 등록된 계정입니다."
+      "already_configured": "이미 등록된 relay입니다."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "relay",
+        "title": "설정",
         "menu_options": {
           "external": "외부 (권장): App/Docker/바이너리로 띄운 relay",
-          "embedded": "내장: HA 안에서 relay 실행"
+          "embedded": "내장: HA 안에서 relay 실행",
+          "account": "직방 계정 (추가/변경/삭제)"
         }
       },
       "embedded": {
@@ -85,7 +88,7 @@
         "sections": {
           "advanced": {
             "name": "고급",
-            "description": "도어락을 다른 포트로 프로비저닝했거나 shadow 모드를 쓰려는 경우에만 바꾸세요.",
+            "description": "도어락을 다른 포트로 프로비저닝했거나 relay 모드를 바꾸려는 경우에만 바꾸세요.",
             "data": {
               "mqtts_port": "MQTTS 포트 (TCP)",
               "udp_port": "UDP 홀펀치 포트",
@@ -94,7 +97,7 @@
             "data_description": {
               "mqtts_port": "프로비저닝 때 쓴 --service-port와 같아야 합니다.",
               "udp_port": "프로비저닝 때 쓴 --service-port2와 같아야 합니다.",
-              "route_mode": "shadow(기본): 직방 클라우드가 끊겼을 때 relay가 도어락에 대신 응답. proxy: 그대로 중계만."
+              "route_mode": "shadow(기본): 직방 클라우드가 끊겼을 때 relay가 도어락에 대신 응답. proxy: 그대로 중계만. decloud: 직방 클라우드 없이 relay가 직접 응답. 계정이 필요 없고, 이 도어락은 직방 앱으로 쓸 수 없게 됩니다."
             }
           }
         }
@@ -108,11 +111,25 @@
           "relay_username": "relay 사용자명 (선택)",
           "relay_password": "relay 비밀번호 (선택)"
         }
+      },
+      "account": {
+        "title": "직방 계정 (선택)",
+        "description": "아이디와 비밀번호를 비우면 계정을 지우고 로컬 relay만으로 동작합니다. 저장하면 통합구성요소를 다시 불러옵니다.",
+        "data": {
+          "username": "직방 아이디",
+          "password": "비밀번호",
+          "imei": "IMEI (선택, 비우면 자동 생성)"
+        }
       }
     },
     "error": {
       "relay_unreachable": "relay 서버에 연결할 수 없습니다.",
-      "cert_not_found": "입력한 경로에 인증서 또는 개인키 파일이 없습니다."
+      "cert_not_found": "입력한 경로에 인증서 또는 개인키 파일이 없습니다.",
+      "invalid_auth": "로그인 실패: 아이디, 비밀번호, IMEI를 확인해주세요.",
+      "cannot_connect": "직방 서버에 연결할 수 없습니다.",
+      "account_incomplete": "아이디와 비밀번호를 모두 입력하거나 모두 비워주세요.",
+      "account_in_use": "이 직방 계정은 다른 설정 항목에서 이미 쓰고 있습니다.",
+      "unknown": "알 수 없는 오류입니다."
     }
   },
   "entity": {
@@ -135,6 +152,9 @@
     "binary_sensor": {
       "relay_connected": {
         "name": "relay 연결"
+      },
+      "cloud_registered": {
+        "name": "직방 계정 등록"
       }
     },
     "event": {
@@ -184,7 +204,8 @@
     "route_mode": {
       "options": {
         "shadow": "shadow (클라우드 장애 시 로컬 대신응답, 기본)",
-        "proxy": "proxy (그대로 중계만)"
+        "proxy": "proxy (그대로 중계만)",
+        "decloud": "decloud (클라우드 없이 완전 로컬, 계정 불필요)"
       }
     }
   }

@@ -31,6 +31,15 @@ _ACK_TIMEOUT = 1.5
 OnMessage = Callable[[str, dict[str, Any]], Awaitable[None] | None]
 # (tpId, relay 에 붙어있는지, relay 세션 이벤트 payload — peer/at, 없으면 {}).
 OnSession = Callable[[str, bool, dict[str, Any]], None]
+# 처음 보는 tpId → 이 entry 가 맡을지 결정. 맡으면 (HA pin 토큰, 이미 락에 등록돼있는지), 아니면 None.
+# 계정이 있으면 클라우드 조회를 하므로 비동기. __init__.py 의 _async_discover_lock 참조.
+OnDiscover = Callable[[str], Awaitable[tuple[str, bool] | None]]
+# HA pin 등록(408)을 보낸 직후 (tpId) — 재시작 뒤에도 "이미 등록됨"을 알 수 있게 entry 에 저장하는 용도.
+OnRegistered = Callable[[str], None]
+
+# 발견 판정(클라우드 조회 등) 중에 들어온 그 기기의 메시지를 판정 후 재처리하려고 모아두는 상한 —
+# 첫 메시지가 보통 relay 가 재생해주는 마지막 dataBus(배터리/잠금상태 등)라 버리면 다음 push 까지 상태가 빔.
+_DISCOVERY_BUFFER = 50
 
 # relay 0.1.7+ 세션 이벤트(락↔클라우드 실트래픽이 아니라 relay 자체 이벤트, ../zigbang session.rs):
 # relay/session/<tpId> = 접속/종료 {"device","online","peer","at"}(relay 0.1.9 이하는 "device" 대신 "tpId"
@@ -57,6 +66,8 @@ class RelayClient:
         username: str | None = None,
         password: str | None = None,
         on_session: OnSession | None = None,
+        on_discover: OnDiscover | None = None,
+        on_registered: OnRegistered | None = None,
     ) -> None:
         self._host = host
         self._port = port
@@ -67,6 +78,12 @@ class RelayClient:
         self._tracked_tpids = tracked_tpids
         self._on_message = on_message
         self._on_session = on_session
+        self._on_discover = on_discover
+        self._on_registered = on_registered
+        # 발견 판정 중인 tpId -> 그동안 들어온 (topic, payload) / 이 entry 가 안 맡기로 한 tpId(다른 entry·계정 소속).
+        self._discovering: dict[str, list[tuple[str, bytes]]] = {}
+        self._rejected: set[str] = set()
+        self._discover_tasks: set[asyncio.Task[None]] = set()  # 참조 유지(GC 방지) + stop 때 취소
         self._client: aiomqtt.Client | None = None
         self._sid_by_tpid: dict[str, str] = {}
         self._stop = asyncio.Event()
@@ -100,11 +117,7 @@ class RelayClient:
                     await client.subscribe("#")
                     _LOGGER.info("relay observer 연결됨: %s:%s", self._host, self._port)
                     async for message in client.messages:
-                        topic = str(message.topic)
-                        if topic == _SESSIONS_SNAPSHOT_TOPIC or topic.startswith(_SESSION_TOPIC_PREFIX):
-                            self._handle_session(topic, message.payload)
-                        else:
-                            await self._handle_message(message.payload)
+                        await self._route(str(message.topic), message.payload)
             except aiomqtt.MqttError as err:
                 _LOGGER.warning("relay observer 연결 끊김(%s:%s), %s초 후 재시도: %s", self._host, self._port, _RECONNECT_INTERVAL, err)
             except Exception:  # noqa: BLE001 - 재연결 루프는 죽으면 안 됨
@@ -121,8 +134,50 @@ class RelayClient:
 
     async def stop(self) -> None:
         self._stop.set()
-        for task in list(self._heal_tasks.values()):
+        for task in [*self._heal_tasks.values(), *self._discover_tasks]:
             task.cancel()
+
+    async def _route(self, topic: str, raw_payload: bytes) -> None:
+        if topic == _SESSIONS_SNAPSHOT_TOPIC or topic.startswith(_SESSION_TOPIC_PREFIX):
+            self._handle_session(topic, raw_payload)
+        else:
+            await self._handle_message(topic, raw_payload)
+
+    def _maybe_discover(self, tpid: Any, topic: str, raw_payload: bytes) -> None:
+        """추적 안 하는 tpId 가 보이면 발견 판정을 시작(이미 판정 중이면 메시지만 모아둠). 맡기로 하면 모아둔
+        메시지를 순서대로 다시 처리한다 — 도어락은 설정 이후(프로비저닝 등)에 처음 relay 에 붙는 게 보통이라
+        미리 정해둔 목록만 볼 수 없다."""
+        if self._on_discover is None or not isinstance(tpid, str) or not tpid or tpid in self._rejected:
+            return
+        buffer = self._discovering.get(tpid)
+        if buffer is not None:
+            if len(buffer) < _DISCOVERY_BUFFER:
+                buffer.append((topic, raw_payload))
+            return
+        self._discovering[tpid] = [(topic, raw_payload)]
+        task = asyncio.get_running_loop().create_task(self._discover(tpid), name=f"zigbang_discover_{tpid}")
+        self._discover_tasks.add(task)
+        task.add_done_callback(self._discover_tasks.discard)
+
+    async def _discover(self, tpid: str) -> None:
+        assert self._on_discover is not None
+        try:
+            result = await self._on_discover(tpid)
+        except Exception:  # noqa: BLE001 - 판정 실패는 다음 메시지에서 다시 시도
+            _LOGGER.exception("새 도어락 처리 실패(tpId=%s) — 다음 트래픽에서 다시 시도", tpid)
+            self._discovering.pop(tpid, None)
+            return
+        buffer = self._discovering.pop(tpid, [])
+        if result is None:
+            self._rejected.add(tpid)
+            return
+        token, registered = result
+        self._ha_pin_tokens[tpid] = token
+        if registered:
+            self._registered.add(tpid)
+        self._tracked_tpids.add(tpid)
+        for topic, raw_payload in buffer:
+            await self._route(topic, raw_payload)
 
     def _notify_session_all(self, online: bool) -> None:
         if self._on_session is not None:
@@ -142,14 +197,20 @@ class RelayClient:
             online = set(payload.get("online") or [])
             for tpid in self._tracked_tpids:
                 self._on_session(tpid, tpid in online, {})
+            for tpid in online - self._tracked_tpids:
+                self._maybe_discover(tpid, topic, raw_payload)
             return
         # 기기 id: relay 0.1.10+ 는 "device", 0.1.9 이하는 "tpId". 둘 다 없으면 토픽 relay/session/<id>
         # 의 뒷부분 — 외부(add-on) relay 가 어느 버전이든 동작.
         tpid = payload.get("device") or payload.get("tpId") or topic[len(_SESSION_TOPIC_PREFIX):]
-        if tpid in self._tracked_tpids and isinstance(payload.get("online"), bool):
+        if not isinstance(payload.get("online"), bool):
+            return
+        if tpid in self._tracked_tpids:
             self._on_session(tpid, payload["online"], payload)
+        elif payload["online"]:
+            self._maybe_discover(tpid, topic, raw_payload)
 
-    async def _handle_message(self, raw_payload: bytes) -> None:
+    async def _handle_message(self, topic: str, raw_payload: bytes) -> None:
         try:
             payload = json.loads(raw_payload)
         except (ValueError, TypeError):
@@ -159,6 +220,7 @@ class RelayClient:
 
         tpid = payload.get("tpId")
         if tpid not in self._tracked_tpids:
+            self._maybe_discover(tpid, topic, raw_payload)
             return
 
         sid = payload.get("sId")
@@ -266,6 +328,10 @@ class RelayClient:
         중복 pin을 만들 수 있다(실측 확인된 버그, 2026-09-22)."""
         self._registered.add(tpid)
 
+    def mark_unregistered(self, tpid: str) -> None:
+        """REST 재조회로 HA pin 이 락에 없는 게 확인됐을 때 — 다음 ensure_registered 가 실제로 등록하게."""
+        self._registered.discard(tpid)
+
     def mark_registry_seed_ok(self) -> None:
         """REST 조회가 (재시작 이후 언젠가) 성공적으로 한 번이라도 끝나면 호출 — 그 뒤로는
         self-heal/lazy 등록이 더 이상 "락 상태를 모른 채 등록한다"고 경고하지 않는다."""
@@ -319,6 +385,7 @@ class RelayClient:
 
     async def _register_locked(self, tpid: str, sid: str) -> None:
         if not self._registry_seed_ok:
+            # (계정이 없는 entry 는 seed_ok=True 로 시작 — 확인할 클라우드 자체가 없어서 경고할 일이 아님.)
             # REST 시딩 실패 상태에서 등록하는 거라, 락에 이미 같은 이름의 키가 있었는지
             # 확인할 방법이 없었다(로컬 우선 동작이 이 프로젝트의 핵심 전제라 REST가 안 될 때도
             # 등록 자체는 그대로 진행한다) — 중복이면 다음 REST 조회 때 별도로 다시 경고한다.
@@ -330,3 +397,5 @@ class RelayClient:
         reg_topic, reg_payload = build_register_key(sid, tpid, pin_token)
         await self._publish_and_wait_ack(reg_topic, reg_payload)
         self._registered.add(tpid)
+        if self._on_registered is not None:
+            self._on_registered(tpid)

@@ -9,6 +9,8 @@ MANUFACTURER = "Zigbang (Samsung SDS IHP)"
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
 CONF_IMEI = "imei"
+# 계정 entry 의 직방 memberId — 같은 계정의 중복 설정 확인용(예전 entry 는 unique_id 가 memberId).
+CONF_MEMBER_ID = "member_id"
 CONF_HOST = "host"
 CONF_PORT = "port"
 CONF_LOCKS = "locks"
@@ -47,11 +49,12 @@ CONF_ROUTE_MODE = "route_mode"
 DEFAULT_MQTTS_PORT = 18883
 DEFAULT_UDP_PORT = 5683
 # shadow(기본): 통과+관찰 + ack 선응답/업스트림(직방 클라우드) 장애시 로컬 대신응답(패키지 기본 rules 사용)
-# — 클라우드가 죽어도 락/HA 가 계속 동작. proxy: 순수 통과+관찰만.
-# decloud(업스트림 없는 완전 로컬)는 통합 쪽 동작 검증 전이라 아직 노출 안 함.
+# — 클라우드가 죽어도 락/HA 가 계속 동작. proxy: 순수 통과+관찰만. decloud: 업스트림 없이 relay 가 클라우드
+# 역할까지(완전 로컬) — 직방 계정 없이 쓰는 모드라 config flow 가 계정 단계를 건너뛴다.
 ROUTE_MODE_PROXY = "proxy"
 ROUTE_MODE_SHADOW = "shadow"
-ROUTE_MODES = [ROUTE_MODE_SHADOW, ROUTE_MODE_PROXY]
+ROUTE_MODE_DECLOUD = "decloud"
+ROUTE_MODES = [ROUTE_MODE_SHADOW, ROUTE_MODE_PROXY, ROUTE_MODE_DECLOUD]
 DEFAULT_ROUTE_MODE = ROUTE_MODE_SHADOW
 
 # 락이 relay 에서 끊긴 뒤 이 시간(초)이 지나도 안 돌아오면 엔티티를 unavailable 로. relay 는 클라우드 연결이
@@ -60,7 +63,7 @@ DEFAULT_ROUTE_MODE = ROUTE_MODE_SHADOW
 RELAY_OFFLINE_GRACE = 30
 
 # 내장 relay: PyPI 패키지 버전 = relay 바이너리 버전. upstream 은 docker/relay.toml.example 과 동일.
-RELAY_REQUIREMENT = "zigbang-relay==0.1.12"
+RELAY_REQUIREMENT = "zigbang-relay==0.1.13"
 UPSTREAM_MQTTS = "mqtttcp.homeiot.zigbang-iot.com:8883"
 UPSTREAM_UDP = "mqttudp.homeiot.zigbang-iot.com:5683"
 
@@ -72,6 +75,9 @@ UPSTREAM_UDP = "mqttudp.homeiot.zigbang-iot.com:5683"
 # 그 중 아무거나 골라버리면 실제 동작하는 키 대신 엉뚱한 걸 채택해 unlock이 조용히 깨질 수
 # 있다(실측 확인, 2026-08-21). 그래서 우연히 겹칠 가능성이 낮은 이름을 쓴다.
 HA_PIN_NAME = "ZBDL-HA-KEY"
+
+# 도어락이 relay 에 처음 접속했을 때(계정 없음/계정 목록에 이름이 없음) 붙이는 기본 이름 — 뒤에 tpId 끝 4자리.
+DEFAULT_LOCK_NAME = "Zigbang 도어락"
 
 # 락별 상태캐시 키: device_id, tp_id, model, name, locked, battery_raw, rssi, pin_registry,
 # last_access, last_method, last_user_name, last_pin_id, last_unlock_at,
@@ -145,3 +151,5 @@ EVENT_TYPES = [
 ]
 
 SIGNAL_EVENT = f"{DOMAIN}_event_{{}}_{{}}"  # .format(entry_id, tp_id)
+# relay 에 처음 나타난 도어락을 엔티티 플랫폼에 알림(재시작 없이 엔티티 추가). .format(entry_id), 인자 (tp_id, lock_info).
+SIGNAL_NEW_LOCK = f"{DOMAIN}_new_lock_{{}}"

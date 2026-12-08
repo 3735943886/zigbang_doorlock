@@ -83,7 +83,8 @@ relay에 연결합니다. 9883은 로컬신뢰망 밖에서 접근할 수 없게
 3. 구성 탭에서 설정하고 저장합니다.
    - `cert_name`: 1단계 도메인
    - `cert_file`/`cert_key`: Let's Encrypt App을 쓰면 기본값(`/ssl/...`) 그대로
-   - `route`의 `mode`: `shadow` 권장(직방 클라우드 장애 시에도 도어락에 응답), 그대로 중계만 하려면 `proxy`
+   - `route`의 `mode`: `shadow` 권장(직방 클라우드 장애 시에도 도어락에 응답), 그대로 중계만 하려면 `proxy`,
+     직방 클라우드 없이 완전 로컬로 쓰려면 `decloud`(직방 앱 사용 불가, 계정 불필요)
 4. App을 시작하고 로그 탭에 `relay 시작 — routes=2`가 표시되는지 확인합니다.
 5. App 정보 페이지의 호스트명을 기록합니다(5단계에서 입력, 예: `e6fe778a-zigbang-relay`).
 
@@ -99,7 +100,8 @@ sudo install -m 0640 /etc/letsencrypt/live/relay.example.com/privkey.pem   /opt/
 
 `/opt/zigbang-relay/relay.toml`을 수정합니다.
 - `cert_name`: 1단계 도메인
-- 각 `[[route]]`의 `mode`: `shadow` 권장(기본값 `proxy`)
+- 각 `[[route]]`의 `mode`: `shadow` 권장(기본값 `proxy`). 직방 클라우드 없이 쓰려면 `decloud`(직방 앱 사용
+  불가, 계정 불필요 — 이때 `upstream`과 UDP route는 쓰이지 않습니다)
 
 ```bash
 docker run -d --restart=always --name zigbang-relay \
@@ -177,8 +179,7 @@ journalctl -u zigbang-relay -f   # relay 시작 — routes=2 확인
    "Zigbang Doorlock"을 설치한 뒤 HA를 재시작합니다. (수동 설치: `custom_components/zigbang_doorlock`을 HA의
    `config/custom_components/`에 복사 후 재시작)
 2. 설정 → 기기 및 서비스 → 통합 구성요소 추가 → "Zigbang Doorlock".
-3. 직방 아이디/비밀번호를 입력합니다(IMEI는 비워도 됨).
-4. relay 방식을 선택하고 입력합니다.
+3. relay 방식을 선택하고 입력합니다.
    - **외부** (4-A~4-C)
      - 호스트: 4-A는 App 호스트명, 4-B/4-C는 relay 머신의 IP
      - 포트: `9883`
@@ -187,6 +188,12 @@ journalctl -u zigbang-relay -f   # relay 시작 — routes=2 확인
      - relay 도메인: 1단계 도메인
      - 인증서/개인키 경로: 4-D에서 둔 경로(기본값 그대로면 수정 불필요)
      - 고급(접힘): 7단계에서 18883/5683이 아닌 포트를 쓸 경우 포트 변경, 모드는 기본 `shadow`
+       (`decloud`를 고르면 다음 계정 단계 없이 끝납니다)
+4. 직방 계정(선택): 아이디/비밀번호를 넣거나 둘 다 비웁니다(IMEI는 비워도 됨). 이 시점에 계정에 도어락이
+   없어도 됩니다. decloud라면 비우세요.
+
+이 단계에서는 도어락이 아직 보이지 않는 게 정상입니다. 도어락은 7단계 재프로비저닝 후 relay에 처음 접속할 때
+자동으로 추가됩니다. 계정은 나중에 통합구성요소 **옵션 → 직방 계정**에서 추가·변경·삭제할 수 있습니다.
 
 내장을 선택했는데 설정 후 통합구성요소가 "재시도 중"이면 HA 로그에서 원인(인증서 경로, 포트 사용 중 등)을
 확인하세요.
@@ -236,6 +243,10 @@ Linux/macOS/iSH: `chmod +x provision-linux-amd64`
    포함된 이름)로 바꿉니다. 연결되면 자동으로 진행됩니다.
 3. `커미셔닝 완료`가 표시되면 기기를 원래 WiFi로 되돌립니다.
 
+- 직방 계정이 없으면 `--login-id`/`--login-pass`를 빼고 실행합니다(decloud 전용). 계정이 있다면 decloud로
+  쓰더라도 넣어 두세요. 도어락에 계정 정보가 들어가 있으면, 나중에 relay를 shadow/proxy로 바꿨을 때 도어락이
+  relay를 거쳐 직방 서버에 접속하면서 계정에 등록됩니다. 계정 없이 프로비저닝한 도어락은 나중에 직방에 등록할
+  수 없으므로, 그때는 리셋 후 `--login-id`를 넣어 다시 프로비저닝해야 합니다.
 - `--service-url`/`--service-url2`에는 1단계 도메인을 정확히 입력합니다. 도어락은 이후 이 주소로만 접속합니다.
 - 포트를 18883/5683이 아닌 값으로 쓰면 relay 설정(내장은 고급 섹션)도 같은 값으로 맞춥니다.
 - 다시 실행할 때마다 1~3을 반복합니다(인터넷 WiFi에서 시작 → 도어락 WiFi로 전환).
@@ -259,7 +270,9 @@ Linux/macOS/iSH: `chmod +x provision-linux-amd64`
 
 ## 8. 동작 확인
 
-- HA의 도어락 기기에서 "relay 연결" 센서가 켜져 있으면 성공입니다.
+- 도어락이 relay에 접속하면 HA에 도어락 기기가 자동으로 추가됩니다. 그 기기의 "relay 연결" 센서가 켜져 있으면
+  성공입니다. 계정을 넣었다면 "직방 계정 등록" 센서도 몇 분 안에 켜집니다(shadow/proxy일 때). 계정 없이
+  추가된 도어락은 "Zigbang 도어락 XXXX"(tpId 끝 4자리)로 표시되며 이름은 HA에서 바꿀 수 있습니다.
 - relay 로그에서도 도어락 접속(`도어락 TLS OK`)을 확인할 수 있습니다(4-A 로그 탭, 4-B `docker logs`,
   4-C `journalctl`, 4-D HA 로그).
 - 접속이 없으면 집 WiFi 정보(`--auth-mode` 포함)와 3단계 접속 경로를 확인합니다.

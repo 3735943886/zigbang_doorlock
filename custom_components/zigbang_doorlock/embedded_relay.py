@@ -49,6 +49,7 @@ from .const import (
     DEFAULT_UDP_PORT,
     DOMAIN,
     RELAY_REQUIREMENT,
+    ROUTE_MODE_DECLOUD,
     UPSTREAM_MQTTS,
     UPSTREAM_UDP,
 )
@@ -149,12 +150,16 @@ class EmbeddedRelay:
                     "proto": "mqtts",
                     "mode": self.config.route_mode,
                     "listen": f"0.0.0.0:{self.config.mqtts_port}",
-                    "upstream": UPSTREAM_MQTTS,
                 },
-                # UDP 홀펀치는 모드와 무관하게 상태기반 NAT 릴레이뿐(relay transport.rs run_udp).
-                {"name": "holepunch", "proto": "udp", "mode": "proxy", "listen": f"0.0.0.0:{self.config.udp_port}", "upstream": UPSTREAM_UDP},
             ],
         }
+        if self.config.route_mode != ROUTE_MODE_DECLOUD:
+            # decloud 는 업스트림 없음(relay 도 있으면 무시하고 경고). UDP 홀펀치는 모드와 무관하게 직방 UDP 서버로의
+            # 상태기반 NAT 릴레이뿐이라(relay transport.rs run_udp) 클라우드를 안 쓰는 decloud 에선 route 자체를 뺀다.
+            cfg["route"][0]["upstream"] = UPSTREAM_MQTTS
+            cfg["route"].append(
+                {"name": "holepunch", "proto": "udp", "mode": "proxy", "listen": f"0.0.0.0:{self.config.udp_port}", "upstream": UPSTREAM_UDP}
+            )
         return json.dumps(cfg)
 
     async def start(self) -> None:

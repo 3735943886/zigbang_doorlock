@@ -13,19 +13,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import ZigbangCoordinator
-from .entity import ZigbangEntity
+from .entity import ZigbangEntity, async_setup_lock_entities
 from .relay_client import RelayClient, RelayUnlockError
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    data = hass.data[DOMAIN][entry.entry_id]
-    coordinator: ZigbangCoordinator = data["coordinator"]
-    relay: RelayClient = data["relay"]
-    locks: dict[str, dict[str, Any]] = data["locks"]
-
-    async_add_entities(ZigbangLock(coordinator, relay, tp_id, lock_info) for tp_id, lock_info in locks.items())
+    async_setup_lock_entities(
+        hass, entry, async_add_entities,
+        lambda data, tp_id, lock_info: [ZigbangLock(data["coordinator"], data["relay"], tp_id, lock_info)],
+    )
 
 
 class ZigbangLock(ZigbangEntity, LockEntity):

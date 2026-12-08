@@ -2,45 +2,11 @@
   "config": {
     "step": {
       "user": {
-        "title": "Zigbang account",
-        "description": "Used once to fetch your registered doorlocks. Runtime state/control uses the local relay instead.",
-        "data": {
-          "username": "Zigbang ID",
-          "password": "Password",
-          "imei": "IMEI (optional, auto-generated if empty)"
-        }
-      },
-      "relay": {
         "title": "Relay",
         "description": "How should the local relay run? External (recommended): connect to a relay running separately from Home Assistant (HA App on HAOS, or a Docker container / binary). Embedded: Home Assistant runs the relay itself; the relay stops while HA is down, and if HA stays down for a long time the lock enters sleep mode and does not reconnect until it is operated (door opened/closed, keypad).",
         "menu_options": {
           "external": "External (recommended): App / Docker / binary relay",
           "embedded": "Embedded: run the relay inside Home Assistant"
-        }
-      },
-      "embedded": {
-        "title": "Embedded relay",
-        "description": "Home Assistant opens the lock-facing ports itself (default 18883/TCP and 5683/UDP). Enter the domain injected into the lock at provisioning and its TLS certificate. Default location is zigbang_doorlock/certs in your HA config directory; on HAOS with the Let's Encrypt App, /ssl is suggested automatically.",
-        "data": {
-          "cert_name": "Relay domain (e.g. relay.example.duckdns.org)",
-          "cert_file": "Certificate (fullchain) path",
-          "cert_key": "Private key path"
-        },
-        "sections": {
-          "advanced": {
-            "name": "Advanced",
-            "description": "Only change these if the lock was provisioned with different ports, or if you want shadow mode.",
-            "data": {
-              "mqtts_port": "MQTTS port (TCP)",
-              "udp_port": "UDP holepunch port",
-              "route_mode": "Relay mode"
-            },
-            "data_description": {
-              "mqtts_port": "Must match --service-port used at provisioning.",
-              "udp_port": "Must match --service-port2 used at provisioning.",
-              "route_mode": "Shadow (default): also answers the lock locally while the Zigbang cloud is unreachable. Proxy: pass-through only."
-            }
-          }
         }
       },
       "external": {
@@ -52,26 +18,63 @@
           "relay_username": "Relay username (optional)",
           "relay_password": "Relay password (optional)"
         }
+      },
+      "embedded": {
+        "title": "Embedded relay",
+        "description": "Home Assistant opens the lock-facing ports itself (default 18883/TCP and 5683/UDP). Enter the domain injected into the lock at provisioning and its TLS certificate. Default location is zigbang_doorlock/certs in your HA config directory; on HAOS with the Let's Encrypt App, /ssl is suggested automatically.",
+        "data": {
+          "cert_name": "Relay domain (e.g. relay.example.duckdns.org)",
+          "cert_file": "Certificate (fullchain) path",
+          "cert_key": "Private key path"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "description": "Only change these if the lock was provisioned with different ports, or to change the relay mode.",
+            "data": {
+              "mqtts_port": "MQTTS port (TCP)",
+              "udp_port": "UDP holepunch port",
+              "route_mode": "Relay mode"
+            },
+            "data_description": {
+              "mqtts_port": "Must match --service-port used at provisioning.",
+              "udp_port": "Must match --service-port2 used at provisioning.",
+              "route_mode": "Shadow (default): also answers the lock locally while the Zigbang cloud is unreachable. Proxy: pass-through only. Decloud: no Zigbang cloud at all — the relay answers the lock itself; no account is needed and the Zigbang app no longer works for this lock."
+            }
+          }
+        }
+      },
+      "account": {
+        "title": "Zigbang account (optional)",
+        "description": "Optional. With an account, doorlocks take their names from the Zigbang app, unlock events show key names (fingerprint/card), and the cloud refresh and HA key reset buttons are available. Leave ID and password empty to use only the local relay. Doorlocks are added automatically when they first connect to the relay, so it is fine if the account has no doorlock yet (before provisioning). You can add or remove the account later in Configure.",
+        "data": {
+          "username": "Zigbang ID",
+          "password": "Password",
+          "imei": "IMEI (optional, auto-generated if empty)"
+        }
       }
     },
     "error": {
       "invalid_auth": "Login failed: check ID, password, or IMEI.",
       "cannot_connect": "Could not reach the Zigbang cloud server.",
-      "no_locks_found": "No doorlocks registered on this account.",
       "relay_unreachable": "Could not reach the relay server.",
-      "cert_not_found": "Certificate or key file not found at the given path."
+      "cert_not_found": "Certificate or key file not found at the given path.",
+      "account_incomplete": "Enter both ID and password, or leave both empty.",
+      "account_in_use": "This Zigbang account is already used by another entry.",
+      "unknown": "Unexpected error."
     },
     "abort": {
-      "already_configured": "This account is already configured."
+      "already_configured": "This relay is already configured."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Relay",
+        "title": "Settings",
         "menu_options": {
           "external": "External (recommended): App / Docker / binary relay",
-          "embedded": "Embedded: run the relay inside Home Assistant"
+          "embedded": "Embedded: run the relay inside Home Assistant",
+          "account": "Zigbang account (add / change / remove)"
         }
       },
       "embedded": {
@@ -85,7 +88,7 @@
         "sections": {
           "advanced": {
             "name": "Advanced",
-            "description": "Only change these if the lock was provisioned with different ports, or if you want shadow mode.",
+            "description": "Only change these if the lock was provisioned with different ports, or to change the relay mode.",
             "data": {
               "mqtts_port": "MQTTS port (TCP)",
               "udp_port": "UDP holepunch port",
@@ -94,7 +97,7 @@
             "data_description": {
               "mqtts_port": "Must match --service-port used at provisioning.",
               "udp_port": "Must match --service-port2 used at provisioning.",
-              "route_mode": "Shadow (default): also answers the lock locally while the Zigbang cloud is unreachable. Proxy: pass-through only."
+              "route_mode": "Shadow (default): also answers the lock locally while the Zigbang cloud is unreachable. Proxy: pass-through only. Decloud: no Zigbang cloud at all — the relay answers the lock itself; no account is needed and the Zigbang app no longer works for this lock."
             }
           }
         }
@@ -108,11 +111,25 @@
           "relay_username": "Relay username (optional)",
           "relay_password": "Relay password (optional)"
         }
+      },
+      "account": {
+        "title": "Zigbang account (optional)",
+        "description": "Leave ID and password empty to remove the account and use only the local relay. Saving reloads the integration.",
+        "data": {
+          "username": "Zigbang ID",
+          "password": "Password",
+          "imei": "IMEI (optional, auto-generated if empty)"
+        }
       }
     },
     "error": {
       "relay_unreachable": "Could not reach the relay server.",
-      "cert_not_found": "Certificate or key file not found at the given path."
+      "cert_not_found": "Certificate or key file not found at the given path.",
+      "invalid_auth": "Login failed: check ID, password, or IMEI.",
+      "cannot_connect": "Could not reach the Zigbang cloud server.",
+      "account_incomplete": "Enter both ID and password, or leave both empty.",
+      "account_in_use": "This Zigbang account is already used by another entry.",
+      "unknown": "Unexpected error."
     }
   },
   "entity": {
@@ -135,6 +152,9 @@
     "binary_sensor": {
       "relay_connected": {
         "name": "Relay connection"
+      },
+      "cloud_registered": {
+        "name": "Zigbang account registration"
       }
     },
     "event": {
@@ -184,7 +204,8 @@
     "route_mode": {
       "options": {
         "shadow": "Shadow (local fallback during cloud outages, default)",
-        "proxy": "Proxy (pass-through only)"
+        "proxy": "Proxy (pass-through only)",
+        "decloud": "decloud (no cloud, fully local, no account)"
       }
     }
   }

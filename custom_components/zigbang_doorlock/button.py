@@ -20,24 +20,24 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import async_refresh_cloud_data, async_reset_ha_pins
-from .const import DOMAIN, HA_PIN_NAME
+from . import _has_account, async_refresh_cloud_data, async_reset_ha_pins
+from .const import HA_PIN_NAME
 from .coordinator import ZigbangCoordinator
-from .entity import ZigbangEntity
+from .entity import ZigbangEntity, async_setup_lock_entities
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    data = hass.data[DOMAIN][entry.entry_id]
-    coordinator: ZigbangCoordinator = data["coordinator"]
-    locks: dict[str, dict[str, Any]] = data["locks"]
-
-    async_add_entities(
-        ZigbangRefreshCloudDataButton(coordinator, entry, tp_id, lock_info) for tp_id, lock_info in locks.items()
-    )
-    async_add_entities(
-        ZigbangResetHaPinsButton(coordinator, entry, tp_id, lock_info) for tp_id, lock_info in locks.items()
+    # 두 버튼 다 직방 클라우드(REST)가 필요 — 계정 없는 entry 엔 안 만든다(옵션에서 계정을 넣으면 리로드로 생김).
+    if not _has_account(entry):
+        return
+    async_setup_lock_entities(
+        hass, entry, async_add_entities,
+        lambda data, tp_id, lock_info: [
+            ZigbangRefreshCloudDataButton(data["coordinator"], entry, tp_id, lock_info),
+            ZigbangResetHaPinsButton(data["coordinator"], entry, tp_id, lock_info),
+        ],
     )
 
 

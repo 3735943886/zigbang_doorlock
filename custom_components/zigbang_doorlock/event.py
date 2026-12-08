@@ -13,18 +13,15 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, EVENT_TYPES, SIGNAL_EVENT
+from .const import EVENT_TYPES, SIGNAL_EVENT
 from .coordinator import ZigbangCoordinator
-from .entity import ZigbangEntity
+from .entity import ZigbangEntity, async_setup_lock_entities
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    data = hass.data[DOMAIN][entry.entry_id]
-    coordinator: ZigbangCoordinator = data["coordinator"]
-    locks: dict[str, dict[str, Any]] = data["locks"]
-
-    async_add_entities(
-        ZigbangActivityEvent(coordinator, entry.entry_id, tp_id, lock_info) for tp_id, lock_info in locks.items()
+    async_setup_lock_entities(
+        hass, entry, async_add_entities,
+        lambda data, tp_id, lock_info: [ZigbangActivityEvent(data["coordinator"], entry.entry_id, tp_id, lock_info)],
     )
 
 

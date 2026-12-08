@@ -22,9 +22,8 @@ from homeassistant.const import PERCENTAGE, SIGNAL_STRENGTH_DECIBELS_MILLIWATT, 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import ZigbangCoordinator
-from .entity import ZigbangEntity
+from .entity import ZigbangEntity, async_setup_lock_entities
 from .protocol import battery_raw_to_pct
 
 
@@ -64,14 +63,11 @@ SENSOR_DESCRIPTIONS: tuple[ZigbangSensorDescription, ...] = (
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    data = hass.data[DOMAIN][entry.entry_id]
-    coordinator: ZigbangCoordinator = data["coordinator"]
-    locks: dict[str, dict[str, Any]] = data["locks"]
-
-    async_add_entities(
-        ZigbangSensor(coordinator, tp_id, lock_info, description)
-        for tp_id, lock_info in locks.items()
-        for description in SENSOR_DESCRIPTIONS
+    async_setup_lock_entities(
+        hass, entry, async_add_entities,
+        lambda data, tp_id, lock_info: [
+            ZigbangSensor(data["coordinator"], tp_id, lock_info, description) for description in SENSOR_DESCRIPTIONS
+        ],
     )
 
 

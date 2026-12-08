@@ -1,6 +1,10 @@
-"""config_flow: 1) 직방 계정 로그인+도어락목록 조회, 2) relay 방식 선택 — 외부(권장: HA 와 별도로 도는 App/
-Docker/바이너리 relay 의 observer host/port + 선택적 basic auth) 또는 내장(HA 가 직접 띄움, 도메인+cert 경로,
-접힌 고급 섹션에 listen 포트/모드)."""
+"""config_flow: 1) relay 방식 선택 — 외부(권장: HA 와 별도로 도는 App/Docker/바이너리 relay 의 observer
+host/port + 선택적 basic auth) 또는 내장(HA 가 직접 띄움, 도메인+cert 경로, 접힌 고급 섹션에 listen 포트/모드),
+2) 직방 계정(선택) — 내장 decloud 면 건너뜀.
+
+relay 가 먼저인 이유: 내장 relay 는 이 설정이 끝나야 뜨고, 도어락 프로비저닝은 relay 가 뜬 뒤에 한다. 그래서 설정
+시점엔 계정에 도어락이 없을 수 있고(decloud 면 계정 자체가 없음), 도어락은 relay 에 처음 접속할 때 추가된다
+(__init__.py 의 _async_discover_lock). 계정은 이름/키 목록/클라우드 버튼용이라 옵션에서 나중에 넣거나 뺄 수 있다."""
 from __future__ import annotations
 
 import asyncio
@@ -25,6 +29,7 @@ from .const import (
     CONF_HOST,
     CONF_IMEI,
     CONF_LOCKS,
+    CONF_MEMBER_ID,
     CONF_MQTTS_PORT,
     CONF_PASSWORD,
     CONF_PORT,
@@ -47,22 +52,51 @@ from .const import (
     HAOS_CERT_KEY,
     RELAY_MODE_EMBEDDED,
     RELAY_MODE_EXTERNAL,
+    ROUTE_MODE_DECLOUD,
     ROUTE_MODES,
     SECTION_ADVANCED,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-_USER_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_USERNAME): str,
-        vol.Required(CONF_PASSWORD): str,
-        vol.Optional(CONF_IMEI): str,
-    }
-)
+_ACCOUNT_KEYS = (CONF_USERNAME, CONF_PASSWORD, CONF_IMEI)
+
+
+def _account_schema(current: dict[str, Any]) -> vol.Schema:
+    # 전부 선택 — 아이디/비밀번호를 둘 다 비우면 계정 없이(로컬 relay 트래픽만으로) 동작.
+    return vol.Schema(
+        {
+            vol.Optional(CONF_USERNAME, default=current.get(CONF_USERNAME, "")): str,
+            vol.Optional(CONF_PASSWORD, default=current.get(CONF_PASSWORD, "")): str,
+            vol.Optional(CONF_IMEI, default=current.get(CONF_IMEI, "")): str,
+        }
+    )
+
+
+async def _async_validate_account(
+    hass: HomeAssistant, user_input: dict[str, Any]
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], str | None, str | None]:
+    """계정 폼 검증. 반환 (저장할 계정 data — 계정 없음이면 {}, 계정의 도어락 목록, memberId, 에러키).
+    도어락이 0개여도 에러가 아님 — 프로비저닝 전이면 아직 없는 게 정상."""
+    username = (user_input.get(CONF_USERNAME) or "").strip()
+    password = user_input.get(CONF_PASSWORD) or ""
+    if not username and not password:
+        return {}, [], None, None
+    if not username or not password:
+        return None, [], None, "account_incomplete"
+    imei = (user_input.get(CONF_IMEI) or "").strip() or generate_imei()
+    client = ZigbangCloudClient(async_get_clientsession(hass), username, password, imei)
+    try:
+        locks = await client.fetch_doorlocks()
+    except ZigbangAuthError:
+        return None, [], None, "invalid_auth"
+    except ZigbangConnectionError:
+        return None, [], None, "cannot_connect"
+    return {CONF_USERNAME: username, CONF_PASSWORD: password, CONF_IMEI: imei}, locks, client.member_id, None
 
 
 _RELAY_MENU = [RELAY_MODE_EXTERNAL, RELAY_MODE_EMBEDDED]  # 권장(외부)을 위로
+_OPTIONS_MENU = [*_RELAY_MENU, "account"]
 
 
 def _default_cert_paths(hass: HomeAssistant) -> tuple[str, str]:
@@ -159,58 +193,54 @@ class ZigbangConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     def __init__(self) -> None:
-        self._account_data: dict[str, Any] = {}
-        self._locks: list[dict[str, Any]] = []
+        self._relay_data: dict[str, Any] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            imei = user_input.get(CONF_IMEI) or generate_imei()
-            session = async_get_clientsession(self.hass)
-            client = ZigbangCloudClient(session, user_input[CONF_USERNAME], user_input[CONF_PASSWORD], imei)
-            try:
-                locks = await client.fetch_doorlocks()
-            except ZigbangAuthError:
-                errors["base"] = "invalid_auth"
-            except ZigbangConnectionError:
-                errors["base"] = "cannot_connect"
-            else:
-                if not locks:
-                    errors["base"] = "no_locks_found"
-                else:
-                    await self.async_set_unique_id(client.member_id)
-                    self._abort_if_unique_id_configured()
-                    self._account_data = {
-                        CONF_USERNAME: user_input[CONF_USERNAME],
-                        CONF_PASSWORD: user_input[CONF_PASSWORD],
-                        CONF_IMEI: imei,
-                    }
-                    self._locks = locks
-                    return await self.async_step_relay()
-
-        return self.async_show_form(step_id="user", data_schema=_USER_SCHEMA, errors=errors)
-
-    async def async_step_relay(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
         # 메뉴의 step_id 도 같은 이름의 async_step_* 가 있어야 함(없으면 HA 가 UnknownStep 으로 거부).
-        return self.async_show_menu(step_id="relay", menu_options=_RELAY_MENU)
+        return self.async_show_menu(step_id="user", menu_options=_RELAY_MENU)
 
     async def async_step_embedded(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
         data, form = await _async_embedded_step(self, user_input, {})
-        return self._create_entry(data) if data is not None else form
+        if data is None:
+            return form
+        self._relay_data = data
+        # 내장 relay 는 HA 당 하나 — 계정과 무관하게 같은 relay 를 두 번 설정하지 않게.
+        await self.async_set_unique_id(RELAY_MODE_EMBEDDED)
+        self._abort_if_unique_id_configured()
+        if data.get(CONF_ROUTE_MODE) == ROUTE_MODE_DECLOUD:
+            return self._create_entry({}, [])  # 클라우드를 안 쓰는 모드 — 계정 단계 없음
+        return await self.async_step_account()
 
     async def async_step_external(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             if await _test_relay_connection(user_input[CONF_HOST], user_input[CONF_PORT]):
-                return self._create_entry({CONF_RELAY_MODE: RELAY_MODE_EXTERNAL, **user_input})
+                await self.async_set_unique_id(f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}")
+                self._abort_if_unique_id_configured()
+                self._relay_data = {CONF_RELAY_MODE: RELAY_MODE_EXTERNAL, **user_input}
+                return await self.async_step_account()
             errors["base"] = "relay_unreachable"
 
         return self.async_show_form(step_id="external", data_schema=_relay_schema(), errors=errors)
 
-    def _create_entry(self, relay_data: dict[str, Any]) -> config_entries.FlowResult:
+    async def async_step_account(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            account, locks, member_id, error = await _async_validate_account(self.hass, user_input)
+            if account is not None:
+                if member_id and _account_in_use(self.hass, member_id, None):
+                    errors["base"] = "account_in_use"
+                else:
+                    return self._create_entry({**account, **({CONF_MEMBER_ID: member_id} if member_id else {})}, locks)
+            else:
+                errors["base"] = error or "unknown"
+        return self.async_show_form(step_id="account", data_schema=_account_schema(user_input or {}), errors=errors)
+
+    def _create_entry(self, account: dict[str, Any], locks: list[dict[str, Any]]) -> config_entries.FlowResult:
+        # 계정의 도어락 목록은 미리 넣어둠(relay 접속 전에도 엔티티가 보이게). 나머지는 relay 접속 때 추가.
         return self.async_create_entry(
             title="Zigbang 도어락",
-            data={**self._account_data, **relay_data, CONF_LOCKS: self._locks},
+            data={**account, **self._relay_data, CONF_LOCKS: locks},
         )
 
     @staticmethod
@@ -219,11 +249,41 @@ class ZigbangConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return ZigbangOptionsFlow()
 
 
+def _account_in_use(hass: HomeAssistant, member_id: str, entry_id: str | None) -> bool:
+    """같은 직방 계정을 쓰는 다른 entry 가 있는지 — 예전 entry 는 unique_id 가 memberId, 새 entry 는 data 에 저장."""
+    return any(
+        other.entry_id != entry_id and member_id in (other.unique_id, other.data.get(CONF_MEMBER_ID))
+        for other in hass.config_entries.async_entries(DOMAIN)
+    )
+
+
 class ZigbangOptionsFlow(config_entries.OptionsFlow):
-    """계정 재인증 없이 relay 방식(내장/외부)과 그 설정(cert 경로, 외부 relay 이사 등)만 변경."""
+    """relay 방식(내장/외부)과 그 설정(cert 경로, 외부 relay 이사 등), 직방 계정(추가/변경/삭제)을 변경."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
-        return self.async_show_menu(step_id="init", menu_options=_RELAY_MENU)
+        return self.async_show_menu(step_id="init", menu_options=_OPTIONS_MENU)
+
+    async def async_step_account(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
+        """계정은 entry.data 에 둔다(options 는 relay 설정 전용 — 저장 때마다 통째로 교체됨). data 를 바꾸면
+        __init__ 의 update listener 가 계정 변경을 보고 리로드한다."""
+        entry = self.config_entry
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            account, _locks, member_id, error = await _async_validate_account(self.hass, user_input)
+            if account is not None:
+                if member_id and _account_in_use(self.hass, member_id, entry.entry_id):
+                    errors["base"] = "account_in_use"
+                else:
+                    data = {key: value for key, value in entry.data.items() if key not in (*_ACCOUNT_KEYS, CONF_MEMBER_ID)}
+                    data.update(account)
+                    if member_id:
+                        data[CONF_MEMBER_ID] = member_id
+                    self.hass.config_entries.async_update_entry(entry, data=data)
+                    return self.async_create_entry(title="", data=dict(entry.options))
+            else:
+                errors["base"] = error or "unknown"
+        current = user_input or {key: entry.data.get(key, "") for key in _ACCOUNT_KEYS}
+        return self.async_show_form(step_id="account", data_schema=_account_schema(current), errors=errors)
 
     async def async_step_embedded(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
         current = {**self.config_entry.data, **self.config_entry.options}
