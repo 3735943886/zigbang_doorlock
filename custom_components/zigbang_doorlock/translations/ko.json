@@ -11,7 +11,7 @@
       },
       "external": {
         "title": "외부 relay",
-        "description": "relay observer 포트(기본 9883)의 주소를 입력하세요.",
+        "description": "relay observer 포트(기본 9883)의 주소를 입력하세요. Zigbang Doorlock Relay 앱이 설치돼 있으면 호스트가 자동으로 채워집니다.",
         "data": {
           "host": "호스트",
           "port": "포트",
@@ -104,7 +104,7 @@
       },
       "external": {
         "title": "외부 relay",
-        "description": "relay observer 포트(기본 9883)의 주소를 입력하세요. 내장 relay에서 전환할 때는 접속 확인 없이 저장됩니다 — 저장하면 내장 relay가 내려가 18883/5683 포트가 비고, 그때 외부 relay가 뜰 수 있습니다. 이후 \"relay 연결\" 센서로 확인하세요.",
+        "description": "relay observer 포트(기본 9883)의 주소를 입력하세요. 내장 relay에서 전환할 때는 접속 확인 없이 저장됩니다 — 저장하면 내장 relay가 내려가 18883/5683 포트가 비고, 그때 외부 relay가 뜰 수 있습니다. 이후 \"relay 연결\" 센서로 확인하세요. Zigbang Doorlock Relay 앱이 설치돼 있으면 호스트가 자동으로 채워집니다.",
         "data": {
           "host": "호스트",
           "port": "포트",

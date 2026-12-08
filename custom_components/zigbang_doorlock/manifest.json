@@ -1,6 +1,9 @@
 {
   "domain": "zigbang_doorlock",
   "name": "Zigbang Doorlock",
+  "after_dependencies": [
+    "hassio"
+  ],
   "codeowners": [
     "@3735943886"
   ],
@@ -13,5 +16,5 @@
     "aiomqtt>=2.3.0",
     "zigbang-relay==0.1.13"
   ],
-  "version": "0.5.1"
+  "version": "0.5.2"
 }

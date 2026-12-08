@@ -77,16 +77,15 @@ relay에 연결합니다. 9883은 로컬신뢰망 밖에서 접근할 수 없게
 ### 4-A. HA App
 
 1. HA → 설정 → 애드온(앱) → 스토어 → 우측 상단 ⋮ → 저장소 → `https://github.com/3735943886/zigbang_relay`
-   추가 → "Zigbang Doorlock Relay" 설치.
-2. App 데이터 폴더(`/data`, Samba 공유나 File editor App으로 접근)에 이 저장소의 `docker/rules/` 폴더를
-   `rules/`로 복사합니다.
-3. 구성 탭에서 설정하고 저장합니다.
-   - `cert_name`: 1단계 도메인
-   - `cert_file`/`cert_key`: Let's Encrypt App을 쓰면 기본값(`/ssl/...`) 그대로
-   - `route`의 `mode`: `shadow` 권장(직방 클라우드 장애 시에도 도어락에 응답), 그대로 중계만 하려면 `proxy`,
-     직방 클라우드 없이 완전 로컬로 쓰려면 `decloud`(직방 앱 사용 불가, 계정 불필요)
-4. App을 시작하고 로그 탭에 `relay 시작 — routes=2`가 표시되는지 확인합니다.
-5. App 정보 페이지의 호스트명을 기록합니다(5단계에서 입력, 예: `e6fe778a-zigbang-relay`).
+   추가 → "Zigbang Doorlock Relay" 설치. relay 규칙은 App에 들어 있어 따로 복사하지 않습니다.
+2. 구성 탭에서 `mode`를 고릅니다(App 0.1.14 이상).
+   - `shadow`(기본, 권장): 직방 클라우드 장애 시에도 도어락에 응답
+   - `proxy`: 그대로 중계만
+   - `decloud`: 직방 클라우드 없이 완전 로컬(직방 앱 사용 불가, 계정 불필요)
+   - 인증서는 Let's Encrypt App 기본값(`/ssl/fullchain.pem`, `/ssl/privkey.pem`)이면 그대로 둡니다.
+3. App을 시작하고 로그 탭에 `relay 시작 — routes=2`(decloud는 `routes=1`)가 표시되는지 확인합니다.
+
+5단계에서 "외부"를 고르면 App 호스트명(예: `e6fe778a-zigbang-relay`)이 자동으로 채워집니다.
 
 ### 4-B. Docker
 
@@ -183,7 +182,7 @@ journalctl -u zigbang-relay -f   # relay 시작 — routes=2 확인
 2. 설정 → 기기 및 서비스 → 통합 구성요소 추가 → "Zigbang Doorlock".
 3. relay 방식을 선택하고 입력합니다.
    - **외부** (4-A~4-C)
-     - 호스트: 4-A는 App 호스트명, 4-B/4-C는 relay 머신의 IP
+     - 호스트: 4-A는 App 호스트명(App이 설치돼 있으면 자동으로 채워짐), 4-B/4-C는 relay 머신의 IP
      - 포트: `9883`
      - relay 사용자명/비밀번호: relay에 관찰 포트 인증을 설정한 경우만
    - **내장** (4-D)
@@ -290,8 +289,12 @@ Linux/macOS/iSH: `chmod +x provision-linux-amd64`
 - **relay 방식 변경**(같은 머신에서): 두 relay는 같은 포트를 쓰므로 동시에 실행할 수 없습니다.
   - 외부 → 내장: 외부 relay 중지 → 통합구성요소 옵션에서 "내장" 저장
   - 내장 → 외부: 통합구성요소 옵션에서 "외부" 저장 → 외부 relay 시작
-- **외부 relay 업데이트**: relay 바이너리와 `rules/`는 버전을 맞춰야 합니다. relay(App/Docker/바이너리)를
-  올릴 때는 이 저장소의 [`docker/rules/`](docker/rules/)를 다시 복사해 기존 `rules/`를 덮어쓰세요.
+- **외부 relay 업데이트**: relay 바이너리와 `rules/`는 버전을 맞춰야 합니다. HA App 0.1.14부터는 규칙이 App에
+  들어 있어 업데이트만 하면 됩니다. Docker/바이너리는 이 저장소의 [`docker/rules/`](docker/rules/)를 다시 복사해
+  기존 `rules/`를 덮어쓰세요(Docker는 `rules_file = "/rules"`로 이미지에 든 규칙을 쓰면 복사가 필요 없습니다).
+  - **App 0.1.13 이하에서 0.1.14로 올릴 때**: 구성 형식이 바뀌어 예전 항목은 무시되고 `mode: shadow`,
+    `/ssl/fullchain.pem`·`/ssl/privkey.pem`으로 시작합니다. 다른 모드나 인증서 경로를 쓰고 있었다면 구성 탭에서
+    다시 설정하세요. `/data/rules/`는 지워도 됩니다.
   - **0.1.10 이상으로 올릴 때**: 기기 식별이 `rules/`로 옮겨져서, 예전 `rules/`를 그대로 두면 HA에서
     도어락이 인식되지 않고 명령도 전달되지 않습니다. 또 세션 이벤트 형식이 바뀌어 이 통합구성요소
     0.4.3 이상이 필요합니다(통합구성요소를 먼저 업데이트).

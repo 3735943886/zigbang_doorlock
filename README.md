@@ -69,7 +69,7 @@ Setup guide (Korean): [RELAY_SETUP.md](RELAY_SETUP.md).
 
 | 방식 | 실행 위치 | HA 재시작·업데이트·장애 시 | 통합구성요소 설정 |
 |---|---|---|---|
-| HA App (HAOS 권장) | HAOS/Supervised | relay 계속 동작 | 외부: App 호스트명, 9883 |
+| HA App (HAOS 권장) | HAOS/Supervised | relay 계속 동작 | 외부: App 호스트명(자동), 9883 |
 | Docker | 리눅스 머신 | relay 계속 동작 | 외부: 머신 IP, 9883 |
 | 바이너리(systemd) | 리눅스 머신 | relay 계속 동작 | 외부: 머신 IP, 9883 |
 | 내장 | HA 안 | relay도 함께 멈춤 | 내장: 도메인, 인증서 경로 |

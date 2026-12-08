@@ -19,10 +19,23 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
+from homeassistant.helpers.hassio import is_hassio
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
-from .api import ZigbangAuthError, ZigbangCloudClient, ZigbangConnectionError, generate_imei
+from .api import (
+    ZigbangAuthError,
+    ZigbangCloudClient,
+    ZigbangConnectionError,
+    generate_imei,
+)
 from .const import (
+    CERT_DIR,
+    CERT_FILE_NAME,
+    CERT_KEY_NAME,
     CONF_CERT_FILE,
     CONF_CERT_KEY,
     CONF_CERT_NAME,
@@ -39,10 +52,7 @@ from .const import (
     CONF_ROUTE_MODE,
     CONF_UDP_PORT,
     CONF_USERNAME,
-    CERT_DIR,
     DATA_DIR,
-    CERT_FILE_NAME,
-    CERT_KEY_NAME,
     DEFAULT_MQTTS_PORT,
     DEFAULT_RELAY_PORT,
     DEFAULT_ROUTE_MODE,
@@ -156,13 +166,40 @@ async def _async_embedded_step(
     return None, form
 
 
-def _relay_schema(current: dict[str, Any] | None = None) -> vol.Schema:
+_ADDON_SLUG = "zigbang_relay"
+
+
+@callback
+def _relay_addon_host(hass: HomeAssistant) -> str | None:
+    """설치된 Zigbang Doorlock Relay add-on 의 호스트명(HA 내부망에서 observer 9883 에 닿는 이름) — 없으면 None.
+
+    add-on slug 는 `<저장소 해시>_zigbang_relay`, 호스트명은 그 `_` 를 `-` 로 바꾼 것(hassio
+    hostname_from_addon_slug 와 같은 규칙). HAOS/Supervised 가 아니거나 Supervisor 정보가 아직 없으면 None."""
+    if not is_hassio(hass):
+        return None
+    try:
+        from homeassistant.components.hassio import (
+            get_addons_list,  # hassio 가 로드된 뒤라 이미 import 돼 있음
+        )
+
+        addons = get_addons_list(hass)
+    except Exception:  # noqa: BLE001 — 자동 채우기는 편의 기능, 실패하면 빈 칸으로
+        return None
+    for addon in addons:
+        slug = str(addon.get("slug", ""))
+        if slug == _ADDON_SLUG or slug.endswith(f"_{_ADDON_SLUG}"):
+            return slug.replace("_", "-")
+    return None
+
+
+def _relay_schema(current: dict[str, Any] | None = None, default_host: str | None = None) -> vol.Schema:
     # relay_username/relay_password는 zigbang addon 0.1.5+의 observer basic auth 대응 —
     # 둘 다 비워두면(기본값) 예전처럼 무인증으로 접속(RelayClient 참조).
     if current is None:
+        host_key = vol.Required(CONF_HOST, default=default_host) if default_host else vol.Required(CONF_HOST)
         return vol.Schema(
             {
-                vol.Required(CONF_HOST): str,
+                host_key: str,
                 vol.Required(CONF_PORT, default=DEFAULT_RELAY_PORT): int,
                 vol.Optional(CONF_RELAY_USERNAME, default=""): str,
                 vol.Optional(CONF_RELAY_PASSWORD, default=""): str,
@@ -221,7 +258,8 @@ class ZigbangConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return await self.async_step_account()
             errors["base"] = "relay_unreachable"
 
-        return self.async_show_form(step_id="external", data_schema=_relay_schema(), errors=errors)
+        schema = _relay_schema(default_host=_relay_addon_host(self.hass))
+        return self.async_show_form(step_id="external", data_schema=schema, errors=errors)
 
     async def async_step_account(self, user_input: dict[str, Any] | None = None) -> config_entries.FlowResult:
         errors: dict[str, str] = {}
@@ -303,5 +341,5 @@ class ZigbangOptionsFlow(config_entries.OptionsFlow):
             errors["base"] = "relay_unreachable"
 
         # 내장 모드였던 entry 엔 host/port 가 없음 — 그땐 빈 폼(최초 설정과 동일)으로.
-        schema = _relay_schema(current) if CONF_HOST in current else _relay_schema()
+        schema = _relay_schema(current) if CONF_HOST in current else _relay_schema(default_host=_relay_addon_host(self.hass))
         return self.async_show_form(step_id="external", data_schema=schema, errors=errors)

@@ -2,6 +2,20 @@
 
 릴리스 노트는 이 파일의 해당 버전 섹션이 그대로 GitHub Release 본문이 됩니다(`.github/workflows/release.yml`). GitHub 릴리스 본문은 줄바꿈을 그대로 표시하므로, 문단과 목록 항목은 줄바꿈 없이 한 줄로 씁니다.
 
+## 0.5.2
+
+HA App(애드온)으로 relay를 쓸 때 설정을 줄인 릴리스입니다.
+
+### 변경
+
+- **외부 relay 호스트 자동 입력**: HAOS/Supervised에 Zigbang Doorlock Relay App이 설치돼 있으면, relay 방식으로 "외부"를 고를 때 호스트 칸에 App 호스트명(예: `e6fe778a-zigbang-relay`)이 미리 채워집니다. 이전에는 App 정보 페이지에서 호스트명을 찾아 직접 입력해야 했습니다. 다른 relay를 쓰면 지우고 입력하면 됩니다.
+- 문서: [RELAY_SETUP.md](RELAY_SETUP.md)의 HA App 설치 절차를 Relay App 0.1.14 기준으로 바꿨습니다. App 0.1.14부터는 규칙 파일을 복사할 필요가 없고, 구성 탭에서 relay 모드만 고르면 됩니다.
+
+### 업데이트 시 주의
+
+- 통합구성요소만 올려도 동작은 그대로입니다. Relay App을 0.1.13 이하에서 0.1.14로 올리면 App 구성 형식이 바뀌어 예전 항목은 무시되고 `mode: shadow`와 `/ssl/fullchain.pem`·`/ssl/privkey.pem`으로 시작합니다. 다른 모드나 인증서 경로를 쓰고 있었다면 App 구성 탭에서 다시 설정하세요.
+- 내장 relay는 바뀌지 않았습니다(`zigbang-relay` 0.1.13 그대로).
+
 ## 0.5.1
 
 내장 relay 패키지를 설치하는 방식을 바꾼 릴리스입니다. 기능 변화는 없습니다.
