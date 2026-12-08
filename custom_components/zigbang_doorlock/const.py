@@ -62,8 +62,8 @@ DEFAULT_ROUTE_MODE = ROUTE_MODE_SHADOW
 # 깜빡임은 무시. "relay 연결" 센서(binary_sensor.py)는 유예 없이 즉시 반영.
 RELAY_OFFLINE_GRACE = 30
 
-# 내장 relay: PyPI 패키지 버전 = relay 바이너리 버전. upstream 은 docker/relay.toml.example 과 동일.
-RELAY_REQUIREMENT = "zigbang-relay==0.1.13"
+# 내장 relay: 바이너리는 manifest requirements 의 zigbang-relay(버전 = relay 바이너리 버전). upstream 은
+# docker/relay.toml.example 과 동일.
 UPSTREAM_MQTTS = "mqtttcp.homeiot.zigbang-iot.com:8883"
 UPSTREAM_UDP = "mqttudp.homeiot.zigbang-iot.com:5683"
 

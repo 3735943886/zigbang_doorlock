@@ -171,9 +171,11 @@ journalctl -u zigbang-relay -f   # relay 시작 — routes=2 확인
   복사되도록 4-B의 deploy hook에서 복사 경로만 바꿔 사용합니다.
 - HA가 18883/TCP, 5683/UDP를 직접 엽니다. 같은 머신에서 다른 relay가 이 포트를 쓰고 있으면 먼저 중지하세요.
   HA를 Docker로 실행 중이면 `--network=host`여야 합니다.
-- 지원 아키텍처: Linux x86_64/aarch64.
 
 ## 5. 통합구성요소 설치·설정
+
+통합구성요소는 Linux x86_64/aarch64에서 실행되는 HA만 지원합니다. 내장 relay 바이너리를 담은 `zigbang-relay`
+패키지를 HA가 함께 설치하기 때문입니다. 외부 relay를 쓰더라도 마찬가지입니다(HAOS·컨테이너 설치는 대부분 해당).
 
 1. HACS → Integrations → 우측 상단 메뉴 → Custom repositories에 이 저장소 URL을 "Integration"으로 추가하고
    "Zigbang Doorlock"을 설치한 뒤 HA를 재시작합니다. (수동 설치: `custom_components/zigbang_doorlock`을 HA의

@@ -1,10 +1,6 @@
 # Zigbang Doorlock (Home Assistant)
 
-> **English summary:** Home Assistant custom integration for Zigbang (Samsung SDS) smart door locks,
-> sold in South Korea. The lock is re-provisioned to connect to a local relay (`zigbang-relay`) that sits
-> between the lock and the Zigbang cloud; the integration reads lock state from that relay and sends remote
-> unlock commands through it. Run the relay separately from Home Assistant (HA App on HAOS, or Docker /
-> binary), or let the integration run it inside Home Assistant. Setup guide (Korean): [RELAY_SETUP.md](RELAY_SETUP.md).
+> English: see the [English summary](#english-summary).
 
 직방(삼성SDS) 스마트 도어락을 Home Assistant에 연동하는 커스텀 컴포넌트입니다. 도어락이 직방 클라우드
 대신 로컬 relay로 접속하도록 설정하고, 이 통합구성요소가 relay를 통해 상태를 받고 원격 열림을 보냅니다.
@@ -16,6 +12,48 @@
              │
              └──▶ Home Assistant (이 통합구성요소)
 ```
+
+## English summary
+
+Home Assistant custom integration for Zigbang (Samsung SDS) smart door locks, sold only in South Korea. The
+detailed documentation below is in Korean; this section summarizes it.
+
+**How it works.** The lock is re-provisioned so that it connects to a local relay (`zigbang-relay`) instead of
+the Zigbang cloud. The relay terminates the lock's MQTTS connection and, depending on its mode, either forwards
+it to the Zigbang cloud or answers the lock itself:
+
+| Relay mode | Zigbang cloud / app | Zigbang account in HA |
+|---|---|---|
+| `shadow` (default) | Forwarded; the relay answers the lock locally while the cloud is unreachable | Optional |
+| `proxy` | Forwarded as is | Optional |
+| `decloud` | Not used; fully local, the Zigbang app no longer works for the lock | Not needed |
+
+The integration subscribes to the relay's observer port to read lock state and events (push, no polling), and
+publishes commands through it: remote unlock with a dedicated key it registers on the lock (`ZBDL-HA-KEY`), and
+the lock's security settings.
+
+**Relay.** Run the relay separately from Home Assistant (recommended: HA App on HAOS, Docker, or a binary under
+systemd) and point the integration at its observer port, or let the integration run it as a subprocess
+("embedded"). The relay binary comes from the `zigbang-relay` PyPI package, declared in `manifest.json`, so the
+integration supports Home Assistant on Linux x86_64 and aarch64 only.
+
+**Setup.** Choose the relay (external host/port, or embedded with the relay domain and TLS certificate), then
+optionally sign in to a Zigbang account. Locks are not picked during setup: each lock is added, with its
+entities, the first time it connects to the relay, so the relay can be set up before the lock is provisioned.
+With an account, locks take their names from the Zigbang app, unlock events name the key used, and a
+diagnostic sensor shows whether the lock is registered to the account. A lock registers itself to the account
+it was provisioned with when it first reaches the Zigbang cloud through the relay; a lock provisioned without
+an account cannot be registered later.
+
+**Entities per lock.** Lock (with remote unlock), battery, Wi-Fi signal, relay connection, activity events
+(locked, unlocked and how, key added or removed, door left open), four security setting switches, and, with an
+account, Zigbang account registration and two cloud buttons (refresh, reset the HA key).
+
+**Network and data.** The Zigbang account is used only against the Zigbang API over HTTPS. The relay's observer
+port (default 9883, plain MQTT, optional username/password) is meant for a trusted local network; the embedded
+relay opens it on 127.0.0.1 only. Key tokens are not exposed in entity state.
+
+Setup guide (Korean): [RELAY_SETUP.md](RELAY_SETUP.md).
 
 ## 설치
 

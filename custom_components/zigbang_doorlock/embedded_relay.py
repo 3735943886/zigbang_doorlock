@@ -1,8 +1,8 @@
 """내장 relay — 별도 Docker/App 없이 HA 가 zigbang relay 바이너리를 subprocess 로 직접 띄운다.
 
-바이너리는 PyPI 패키지 zigbang-relay(플랫폼 wheel, musl 정적바이너리 + 기본 rules)로 받는다 —
-외부 relay 모드 사용자는 안 받아도 되게 manifest requirements 가 아니라 내장 모드일 때만
-async_process_requirements 로 설치한다. 설정은 RELAY_CONFIG_JSON 환경변수로 넘겨서(`relay env`)
+바이너리는 PyPI 패키지 zigbang-relay(플랫폼 wheel, musl 정적바이너리 + 기본 rules)로 받는다 — manifest
+requirements 에 선언해 HA 가 설치한다(통합 코드에서 런타임 설치하지 않음 — HACS default 리뷰 지적사항, rusthinq 와
+동일). 버전 = relay 바이너리 버전. import 는 디스크를 읽으므로 import executor 에서. 설정은 RELAY_CONFIG_JSON 환경변수로 넘겨서(`relay env`)
 설정파일을 따로 안 만든다.
 
 relay 는 HA(전체 프로세스)당 하나만 뜬다 — 여러 config entry(계정)가 내장 모드면 같은 relay 를
@@ -34,7 +34,6 @@ from typing import Any
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.requirements import async_process_requirements
 
 from .const import (
     CONF_CERT_FILE,
@@ -48,7 +47,6 @@ from .const import (
     DEFAULT_ROUTE_MODE,
     DEFAULT_UDP_PORT,
     DOMAIN,
-    RELAY_REQUIREMENT,
     ROUTE_MODE_DECLOUD,
     UPSTREAM_MQTTS,
     UPSTREAM_UDP,
@@ -169,11 +167,10 @@ class EmbeddedRelay:
             raise EmbeddedRelayError(f"인증서 파일 없음: {', '.join(missing)}")
 
         try:
-            await async_process_requirements(self._hass, DOMAIN, [RELAY_REQUIREMENT])
             module = await self._hass.async_add_import_executor_job(importlib.import_module, "zigbang_relay")
             self._bin = str(await self._hass.async_add_executor_job(module.bin_path))
-        except (HomeAssistantError, ImportError, OSError) as err:
-            raise EmbeddedRelayError(f"{RELAY_REQUIREMENT} 설치/로드 실패(지원 안 되는 플랫폼?): {err}") from err
+        except (ImportError, OSError) as err:
+            raise EmbeddedRelayError(f"zigbang-relay 패키지 로드 실패(지원 안 되는 플랫폼?): {err}") from err
 
         await self._hass.async_add_executor_job(_prepare_dirs, self._base_dir)
         self.observer_port = _free_local_port()
