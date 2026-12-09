@@ -59,12 +59,12 @@ Setup guide (Korean): [RELAY_SETUP.md](RELAY_SETUP.md).
 
 ## 설치
 
-[RELAY_SETUP.md](RELAY_SETUP.md)의 순서대로 진행합니다.
+[RELAY_SETUP.md](RELAY_SETUP.md)의 순서대로 진행합니다. HAOS라면 스크린샷이 있는 "빠른 설치"만 따라 하면 됩니다.
 
-1. 도메인 준비, TLS 인증서 발급, 접속 경로 확인
-2. relay 실행 — 아래 방식 중 하나
-3. 이 통합구성요소 설치·설정
-4. 도어락 리셋, 재프로비저닝
+1. Duck DNS 도메인 만들기, Duck DNS 앱으로 인증서 받기
+2. relay 앱 설치·실행 — 그 밖의 환경은 아래 방식 중 하나
+3. 도어락 리셋, 재프로비저닝
+4. 이 통합구성요소 설치·설정
 5. 동작 확인
 
 ### relay 실행 방식
