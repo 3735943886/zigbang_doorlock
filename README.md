@@ -1,5 +1,7 @@
 # Zigbang Doorlock (Home Assistant)
 
+[![HACS에서 열기](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=3735943886&repository=zigbang_doorlock&category=integration)
+
 > English: see the [English summary](#english-summary).
 
 직방(삼성SDS) 스마트 도어락을 Home Assistant에 연동하는 커스텀 컴포넌트입니다. 도어락이 직방 클라우드

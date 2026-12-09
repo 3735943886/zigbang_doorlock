@@ -76,8 +76,10 @@ relay에 연결합니다. 9883은 로컬신뢰망 밖에서 접근할 수 없게
 
 ### 4-A. HA App
 
-1. HA → 설정 → 애드온(앱) → 스토어 → 우측 상단 ⋮ → 저장소 → `https://github.com/3735943886/zigbang_relay`
-   추가 → "Zigbang Doorlock Relay" 설치. relay 규칙은 App에 들어 있어 따로 복사하지 않습니다.
+1. [![앱 저장소 추가](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3735943886%2Fzigbang_relay)
+
+   위 버튼으로 저장소를 추가하거나, HA → 설정 → 애드온(앱) → 스토어 → 우측 상단 ⋮ → 저장소 →
+   `https://github.com/3735943886/zigbang_relay` 추가 → "Zigbang Doorlock Relay" 설치. relay 규칙은 App에 들어 있어 따로 복사하지 않습니다.
 2. 구성 탭에서 `mode`를 고릅니다(App 0.1.14 이상).
    - `shadow`(기본, 권장): 직방 클라우드 장애 시에도 도어락에 응답
    - `proxy`: 그대로 중계만
@@ -176,8 +178,10 @@ journalctl -u zigbang-relay -f   # relay 시작 — routes=2 확인
 통합구성요소는 Linux x86_64/aarch64에서 실행되는 HA만 지원합니다. 내장 relay 바이너리를 담은 `zigbang-relay`
 패키지를 HA가 함께 설치하기 때문입니다. 외부 relay를 쓰더라도 마찬가지입니다(HAOS·컨테이너 설치는 대부분 해당).
 
-1. HACS → Integrations → 우측 상단 메뉴 → Custom repositories에 이 저장소 URL을 "Integration"으로 추가하고
-   "Zigbang Doorlock"을 설치한 뒤 HA를 재시작합니다. (수동 설치: `custom_components/zigbang_doorlock`을 HA의
+1. [![HACS에서 열기](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=3735943886&repository=zigbang_doorlock&category=integration)
+
+   위 버튼으로 HACS에서 저장소를 바로 열거나, HACS → Integrations → 우측 상단 메뉴 → Custom repositories에
+   이 저장소 URL을 "Integration"으로 추가합니다. "Zigbang Doorlock"을 설치한 뒤 HA를 재시작합니다. (수동 설치: `custom_components/zigbang_doorlock`을 HA의
    `config/custom_components/`에 복사 후 재시작)
 2. 설정 → 기기 및 서비스 → 통합 구성요소 추가 → "Zigbang Doorlock".
 3. relay 방식을 선택하고 입력합니다.
