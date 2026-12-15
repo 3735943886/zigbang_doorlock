@@ -15,10 +15,14 @@
              └──▶ Home Assistant (이 통합구성요소)
 ```
 
+> **지원 도어락**: MQTT로 직방 서버에 접속하는 도어락(프로비저닝 등록 타입 **type210**, protoVer 2.0.0)만 지원합니다. CoAP로 접속하는 도어락(type2, protoVer 1.0.0)은 relay가 중계하지 못해 쓸 수 없습니다. 프로비저닝할 때 `provision` 로그에 `등록 패킷 조립 — type210(MQTT)`이 나오면 지원 대상입니다.
+
 ## English summary
 
 Home Assistant custom integration for Zigbang (Samsung SDS) smart door locks, sold only in South Korea. The
 detailed documentation below is in Korean; this section summarizes it.
+
+**Supported locks.** Only locks that talk MQTT to the Zigbang cloud (provisioning registration type **type210**, protoVer 2.0.0) are supported. Locks that use CoAP (type2, protoVer 1.0.0) cannot be relayed. During provisioning, the `provision` log shows `type210(MQTT)` for a supported lock.
 
 **How it works.** The lock is re-provisioned so that it connects to a local relay (`zigbang-relay`) instead of
 the Zigbang cloud. The relay terminates the lock's MQTTS connection and, depending on its mode, either forwards
